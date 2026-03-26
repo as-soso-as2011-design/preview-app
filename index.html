@@ -271,11 +271,9 @@
       const file = fileInput.files[0];
       if(!file){
         alert('اختاري ملف index.html أولًا');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = e => {
-        codeBox.value = e.target.result;
+      const blob = new Blob([html], { type: 'text/html' });
+const url = URL.createObjectURL(blob);
+window.open(url);
         setStatus('تمت قراءة الملف');
       };
       reader.readAsText(file, 'utf-8');
