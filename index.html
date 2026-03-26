@@ -227,7 +227,7 @@
         <textarea id="codeBox" placeholder="أو الصقي هنا محتوى ملف index.html ..."></textarea>
 
         <div class="btns">
-          <button class="primary" onclick="previewCode()">معاينة الآن</button>
+          <button class="primary" onclick="previewCode()">معاينة في المتصفح</button>
           <button class="secondary" onclick="loadFromFile()">قراءة الملف</button>
           <button class="secondary" onclick="clearAllData()">مسح</button>
         </div>
@@ -271,9 +271,11 @@
       const file = fileInput.files[0];
       if(!file){
         alert('اختاري ملف index.html أولًا');
-      const blob = new Blob([html], { type: 'text/html' });
-const url = URL.createObjectURL(blob);
-window.open(url);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = e => {
+        codeBox.value = e.target.result;
         setStatus('تمت قراءة الملف');
       };
       reader.readAsText(file, 'utf-8');
@@ -285,8 +287,10 @@ window.open(url);
         alert('لا يوجد محتوى للمعاينة');
         return;
       }
-      frame.srcdoc = html;
-      setStatus('تم تحميل المعاينة بنجاح');
+      const blob = new Blob([html], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setStatus('تم فتح المعاينة في المتصفح');
     }
 
     function clearAllData(){
