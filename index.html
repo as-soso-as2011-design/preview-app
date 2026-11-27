@@ -224,7 +224,7 @@
           <div id="fileName" class="pill">لم يتم اختيار ملف بعد</div>
         </div>
 
-        <textarea id="codeBox" placeholder="أو الصقي هنا محتوى ملف index.html ..."></textarea>
+        <textarea spellcheck="false" autocorrect="off" autocapitalize="off" id="codeBox" placeholder="أو الصقي هنا محتوى ملف index.html ..."></textarea>
 
         <div class="btns">
           <button class="primary" onclick="previewCode()">معاينة في المتصفح</button>
@@ -257,47 +257,56 @@
     const codeBox = document.getElementById('codeBox');
     const frame = document.getElementById('previewFrame');
     const statusEl = document.getElementById('status');
-
+    let reader = null, edited = false, frameURL = null;
+    const tabs = new Map();
+    function setStatus(text){ statusEl.textContent = text; }
+    function cancelRead(){ if(reader && reader.readyState === 1) reader.abort(); reader = null; }
+    function resetText(){ cancelRead(); codeBox.value = ''; edited = false; }
     fileInput.addEventListener('change', () => {
+      resetText();
       const file = fileInput.files[0];
-      fileName.textContent = file ? `تم اختيار: ${file.name}` : 'لم يتم اختيار ملف بعد';
+      fileName.textContent = file ? `تم اختيار: ${file.name} (${(file.size/1048576).toFixed(2)} MB)` : 'لم يتم اختيار ملف بعد';
+      setStatus(file ? 'جاهز للتشغيل المباشر دون قراءة الكود' : 'جاهز للمعاينة');
     });
-
-    function setStatus(text){
-      statusEl.textContent = text;
-    }
-
+    codeBox.addEventListener('input', () => { cancelRead(); edited = true; });
     function loadFromFile(){
       const file = fileInput.files[0];
-      if(!file){
-        alert('اختاري ملف index.html أولًا');
-        return;
+      if(!file){ alert('اختاري ملف index.html أولًا'); return; }
+      if(file.size > 2*1048576 && !confirm('الملف كبير. عرض الكود كاملًا قد يبطئ الآيباد. يمكنك تشغيله مباشرة دون قراءة. هل تريدين عرض الكود؟')){
+        setStatus('الملف جاهز للتشغيل المباشر'); return;
       }
-      const reader = new FileReader();
-      reader.onload = e => {
-        codeBox.value = e.target.result;
-        setStatus('تمت قراءة الملف');
-      };
-      reader.readAsText(file, 'utf-8');
+      cancelRead();
+      const current = new FileReader(); reader = current;
+      setStatus('جارٍ قراءة الملف…');
+      current.onprogress = e => { if(reader === current && e.lengthComputable) setStatus(`جارٍ القراءة: ${Math.round(e.loaded/e.total*100)}%`); };
+      current.onload = () => { if(reader !== current) return; codeBox.value = current.result; edited = false; reader = null; setStatus('تمت قراءة الملف'); };
+      current.onerror = () => { if(reader === current){ reader = null; setStatus('تعذرت قراءة الملف'); } };
+      current.readAsText(file, 'utf-8');
     }
-
     function previewCode(){
-      const html = codeBox.value.trim();
-      if(!html){
-        alert('لا يوجد محتوى للمعاينة');
-        return;
-      }
-      const blob = new Blob([html], { type: 'text/html' });
+      const file = fileInput.files[0];
+      let blob;
+      if(file && !edited){ blob = file.type === 'text/html' ? file : file.slice(0,file.size,'text/html'); }
+      else if(codeBox.value.length){ blob = new Blob([codeBox.value], {type:'text/html;charset=utf-8'}); }
+      else { alert('اختاري ملف HTML أو الصقي الكود أولًا'); return; }
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-      setStatus('تم فتح المعاينة في المتصفح');
+      setStatus('جارٍ فتح المعاينة…');
+      let tab = null;
+      try { tab = window.open(url, '_blank'); } catch(e) {}
+      if(tab){ tabs.set(url,tab); setStatus('تم فتح تبويب المعاينة'); }
+      else {
+        if(frameURL) URL.revokeObjectURL(frameURL);
+        frameURL = url;
+        frame.onload = () => { if(frameURL === url) setStatus('تم تحميل إطار المعاينة'); };
+        frame.src = url;
+        setStatus('جارٍ المعاينة داخل الصفحة…');
+      }
     }
-
+    setInterval(() => { for(const [url,tab] of tabs){ if(tab.closed){ URL.revokeObjectURL(url); tabs.delete(url); } } }, 15000);
     function clearAllData(){
-      fileInput.value = '';
-      fileName.textContent = 'لم يتم اختيار ملف بعد';
-      codeBox.value = '';
-      frame.srcdoc = '';
+      resetText(); fileInput.value = ''; fileName.textContent = 'لم يتم اختيار ملف بعد';
+      frame.onload = null; frame.src = 'about:blank';
+      if(frameURL){ URL.revokeObjectURL(frameURL); frameURL = null; }
       setStatus('تم المسح');
     }
   </script>
